@@ -37,6 +37,9 @@
 
 #define APP_NODE_STATE_MAGIC 0x4C524E01UL /* LR + N (NodeState) + revision 1 */
 
+/* Maximum TX power supported by JN5169. */
+#define TX_POWER_DBM 10
+
 #define JOIN_RETRY_TIME   ZTIMER_TIME_SEC(10)
 #define REJOIN_RETRY_TIME ZTIMER_TIME_SEC(60)
 
@@ -51,6 +54,7 @@ typedef struct {
     APP_teNodeState eNodeState;
 } APP_tsNodeStateRecord;
 
+PRIVATE void APP_vSetTxPower(void);
 PRIVATE void APP_vBdbInit(void);
 PRIVATE void APP_vStartNetworkSteering(void);
 PRIVATE void APP_vStartNetworkRejoin(void);
@@ -100,13 +104,8 @@ PUBLIC void APP_vInitialiseRouter(void)
         DBG_vPrintf(TRACE_APP, "ZPS: Initialisation failed status=%02x\n", eZpsStatus);
     }
 
-#if defined(BOARD_DGNWG05LM) || defined(BOARD_DGNWG02LM)
-    /* Set TX power to +10 dBm, the maximum supported by JN5169,
-     * as used by the original Zigbee module firmware in the Xiaomi DGNWG05LM gateway.
-     * DGNWG02LM is assumed to have no external FEM on the JN5169, so the same limit applies.
-     * Apply after stack initialisation, which resets the MAC and PHY. */
-    eAppApiPlmeSet(PHY_PIB_ATTR_TX_POWER, 10);
-#endif
+    /* Apply after stack initialisation, which resets the MAC and PHY. */
+    APP_vSetTxPower();
 
     /* Initialise BDB. */
     APP_vBdbInit();
@@ -145,6 +144,7 @@ PUBLIC void APP_vBdbCallback(BDB_tsBdbEvent *psBdbEvent)
 
     case BDB_EVENT_INIT_SUCCESS:
         DBG_vPrintf(TRACE_APP, "APP-BDB: Initialisation complete\n");
+        APP_vSetTxPower();
 
         switch (eNodeState) {
         case E_NODE_NOT_JOINED:
@@ -163,6 +163,7 @@ PUBLIC void APP_vBdbCallback(BDB_tsBdbEvent *psBdbEvent)
 
     case BDB_EVENT_NWK_STEERING_SUCCESS:
         DBG_vPrintf(TRACE_APP, "APP-BDB: Network steering succeeded\n");
+        APP_vSetTxPower();
         APP_vSetNodeState(E_NODE_JOINED);
         break;
 
@@ -181,6 +182,7 @@ PUBLIC void APP_vBdbCallback(BDB_tsBdbEvent *psBdbEvent)
 
     case BDB_EVENT_REJOIN_SUCCESS:
         DBG_vPrintf(TRACE_APP, "APP-BDB: Rejoin succeeded\n");
+        APP_vSetTxPower();
         APP_vSetNodeState(E_NODE_JOINED);
         break;
 
@@ -222,14 +224,25 @@ PUBLIC void APP_cbTimerNetworkRetry(void *pvParam)
  */
 PUBLIC const char *APP_pcGetNetworkState(void)
 {
-    static char acJoined[] = "Network: joined 00";
+    static char acJoined[] = "Network: joined 00, +00 dBm";
     uint8 u8Channel;
+    uint8 u8Power;
+    uint32 u32Power = 0U;
+    int8 i8Power;
 
     switch (eNodeState) {
     case E_NODE_JOINED:
         u8Channel = ZPS_u8AplZdoGetRadioChannel();
-        acJoined[sizeof(acJoined) - 3U] = (char)('0' + ((u8Channel / 10U) % 10U));
-        acJoined[sizeof(acJoined) - 2U] = (char)('0' + (u8Channel % 10U));
+        acJoined[16] = (char)('0' + ((u8Channel / 10U) % 10U));
+        acJoined[17] = (char)('0' + (u8Channel % 10U));
+
+        /* The value the MAC holds now, not the one set above. */
+        eAppApiPlmeGet(PHY_PIB_ATTR_TX_POWER, &u32Power);
+        i8Power = (int8)u32Power;
+        u8Power = (uint8)((i8Power < 0) ? -i8Power : i8Power);
+        acJoined[20] = (i8Power < 0) ? '-' : '+';
+        acJoined[21] = (char)('0' + ((u8Power / 10U) % 10U));
+        acJoined[22] = (char)('0' + (u8Power % 10U));
         return acJoined;
 
     case E_NODE_REJOIN_REQUIRED:
@@ -238,6 +251,21 @@ PUBLIC const char *APP_pcGetNetworkState(void)
     default:
         return "Network: searching";
     }
+}
+
+/**
+ * @brief Sets the TX power of boards without an external FEM.
+ * @details +10 dBm is the maximum supported by JN5169, as used by the original
+ * Zigbee module firmware in the Xiaomi DGNWG05LM gateway. DGNWG02LM is assumed
+ * to have no external FEM on the JN5169, so the same limit applies.
+ * A reset of the MAC may restore the default, so this is called again whenever
+ * the router has joined a network.
+ */
+PRIVATE void APP_vSetTxPower(void)
+{
+#if defined(BOARD_DGNWG05LM) || defined(BOARD_DGNWG02LM)
+    eAppApiPlmeSet(PHY_PIB_ATTR_TX_POWER, TX_POWER_DBM);
+#endif
 }
 
 /**
