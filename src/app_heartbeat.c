@@ -31,6 +31,7 @@
 #include "dbg.h"
 #include "pdum_apl.h"
 #include "zcl.h"
+#include "zcl_customcommand.h"
 
 #ifndef TRACE_HEARTBEAT
 #define TRACE_HEARTBEAT FALSE
@@ -125,18 +126,34 @@ PRIVATE void APP_vSendHeartbeat(void)
         return;
     }
 
-    teZCL_Status eStatus = eZCL_ReportAttribute(&sAddress,
-                                                GENERAL_CLUSTER_ID_DEVICE_TEMPERATURE_CONFIGURATION,
-                                                E_CLD_DEVTEMPCFG_ATTR_ID_CURRENT_TEMPERATURE,
-                                                LUMIROUTER_APPLICATION_ENDPOINT,
-                                                COORDINATOR_ENDPOINT,
-                                                hAPduInst);
+    /* eZCL_ReportAttribute() cannot be used here: it refuses every attribute that
+     * the table of the SDK does not mark as reportable, and the device temperature
+     * is not marked. */
+    uint16 u16Size = u16ZCL_WriteCommandHeader(hAPduInst,
+                                               eFRAME_TYPE_COMMAND_ACTS_ACCROSS_ENTIRE_PROFILE,
+                                               FALSE, /* not manufacturer specific */
+                                               0U,
+                                               TRUE,  /* from the server to the client */
+                                               FALSE, /* the coordinator may send a default response */
+                                               u8GetTransactionSequenceNumber(),
+                                               E_ZCL_REPORT_ATTRIBUTES);
+
+    u16Size += PDUM_u16APduInstanceWriteNBO(
+        hAPduInst,
+        u16Size,
+        "hbh",
+        E_CLD_DEVTEMPCFG_ATTR_ID_CURRENT_TEMPERATURE,
+        E_ZCL_INT16,
+        sLumiRouter.sDeviceTemperatureConfigurationServerCluster.i16CurrentTemperature);
+
+    /* Releases the buffer when sending has failed. */
+    teZCL_Status eStatus = eZCL_TransmitDataRequest(hAPduInst,
+                                                    u16Size,
+                                                    LUMIROUTER_APPLICATION_ENDPOINT,
+                                                    COORDINATOR_ENDPOINT,
+                                                    GENERAL_CLUSTER_ID_DEVICE_TEMPERATURE_CONFIGURATION,
+                                                    &sAddress);
     if (eStatus != E_ZCL_SUCCESS) {
         DBG_vPrintf(TRACE_HEARTBEAT, "Heartbeat: Error status=%x\n", eStatus);
-
-        /* The ZCL has already released the buffer when only sending has failed. */
-        if (eStatus != E_ZCL_ERR_ZTRANSMIT_FAIL) {
-            PDUM_eAPduFreeAPduInstance(hAPduInst);
-        }
     }
 }
