@@ -11,5 +11,7 @@
 PUBLIC void APP_vInitialiseRouter(void);
 PUBLIC void APP_cbTimerNetworkRetry(void *pvParam);
 PUBLIC const char *APP_pcGetNetworkState(void);
+PUBLIC const char *APP_pcGetTxPower(void);
+PUBLIC void APP_vChangeTxPower(int8 i8Dbm);
 
 #endif /* APP_ROUTER_NODE_H */

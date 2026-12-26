@@ -37,8 +37,9 @@
 
 #define APP_NODE_STATE_MAGIC 0x4C524E01UL /* LR + N (NodeState) + revision 1 */
 
-/* Maximum TX power supported by JN5169. */
-#define TX_POWER_DBM 10
+/* TX power range of JN5169, the MAC maps a value to the nearest of 26 levels. */
+#define TX_POWER_MIN_DBM (-32)
+#define TX_POWER_MAX_DBM 10
 
 #define JOIN_RETRY_TIME   ZTIMER_TIME_SEC(10)
 #define REJOIN_RETRY_TIME ZTIMER_TIME_SEC(60)
@@ -55,6 +56,7 @@ typedef struct {
 } APP_tsNodeStateRecord;
 
 PRIVATE void APP_vSetTxPower(void);
+PRIVATE void APP_vFormatTxPower(char *pcText);
 PRIVATE void APP_vBdbInit(void);
 PRIVATE void APP_vStartNetworkSteering(void);
 PRIVATE void APP_vStartNetworkRejoin(void);
@@ -68,6 +70,7 @@ PRIVATE void APP_vPrintAPSTable(void);
 #endif
 
 PRIVATE APP_teNodeState eNodeState;
+PRIVATE int8 i8TxPower = TX_POWER_MAX_DBM;
 
 /**
  * @brief Initialises the router application.
@@ -225,46 +228,88 @@ PUBLIC void APP_cbTimerNetworkRetry(void *pvParam)
 PUBLIC const char *APP_pcGetNetworkState(void)
 {
     static char acJoined[] = "Network: joined 00, +00 dBm";
+    static char acRejoining[] = "Network: rejoining, +00 dBm";
+    static char acSearching[] = "Network: searching, +00 dBm";
     uint8 u8Channel;
-    uint8 u8Power;
-    uint32 u32Power = 0U;
-    int8 i8Power;
 
     switch (eNodeState) {
     case E_NODE_JOINED:
         u8Channel = ZPS_u8AplZdoGetRadioChannel();
         acJoined[16] = (char)('0' + ((u8Channel / 10U) % 10U));
         acJoined[17] = (char)('0' + (u8Channel % 10U));
-
-        /* The value the MAC holds now, not the one set above. */
-        eAppApiPlmeGet(PHY_PIB_ATTR_TX_POWER, &u32Power);
-        i8Power = (int8)u32Power;
-        u8Power = (uint8)((i8Power < 0) ? -i8Power : i8Power);
-        acJoined[20] = (i8Power < 0) ? '-' : '+';
-        acJoined[21] = (char)('0' + ((u8Power / 10U) % 10U));
-        acJoined[22] = (char)('0' + (u8Power % 10U));
+        APP_vFormatTxPower(&acJoined[20]);
         return acJoined;
 
     case E_NODE_REJOIN_REQUIRED:
-        return "Network: rejoining";
+        APP_vFormatTxPower(&acRejoining[20]);
+        return acRejoining;
 
     default:
-        return "Network: searching";
+        APP_vFormatTxPower(&acSearching[20]);
+        return acSearching;
     }
 }
 
 /**
+ * @brief Describes the TX power as text for the serial command.
+ */
+PUBLIC const char *APP_pcGetTxPower(void)
+{
+    static char acPower[] = "Power: +00 dBm";
+
+    APP_vFormatTxPower(&acPower[7]);
+    return acPower;
+}
+
+/**
+ * @brief Writes the TX power as sign and two digits.
+ */
+PRIVATE void APP_vFormatTxPower(char *pcText)
+{
+    uint32 u32Power = 0U;
+    int8 i8Power;
+    uint8 u8Power;
+
+    /* The value the MAC holds now, not the one that was requested. */
+    eAppApiPlmeGet(PHY_PIB_ATTR_TX_POWER, &u32Power);
+    i8Power = (int8)u32Power;
+    u8Power = (uint8)((i8Power < 0) ? -i8Power : i8Power);
+    pcText[0] = (i8Power < 0) ? '-' : '+';
+    pcText[1] = (char)('0' + ((u8Power / 10U) % 10U));
+    pcText[2] = (char)('0' + (u8Power % 10U));
+}
+
+/**
+ * @brief Changes the TX power until the next reset.
+ * @details The value is not stored, a host that wants another one than the
+ * default sends it again. Has no effect on boards with an external FEM.
+ */
+PUBLIC void APP_vChangeTxPower(int8 i8Dbm)
+{
+    if (i8Dbm > TX_POWER_MAX_DBM) {
+        i8Dbm = TX_POWER_MAX_DBM;
+    }
+    else if (i8Dbm < TX_POWER_MIN_DBM) {
+        i8Dbm = TX_POWER_MIN_DBM;
+    }
+
+    i8TxPower = i8Dbm;
+    APP_vSetTxPower();
+}
+
+/**
  * @brief Sets the TX power of boards without an external FEM.
- * @details +10 dBm is the maximum supported by JN5169, as used by the original
- * Zigbee module firmware in the Xiaomi DGNWG05LM gateway. DGNWG02LM is assumed
- * to have no external FEM on the JN5169, so the same limit applies.
+ * @details The default is +10 dBm, the maximum supported by JN5169, as used by
+ * the original Zigbee module firmware in the Xiaomi DGNWG05LM gateway.
+ * DGNWG02LM is assumed to have no external FEM on the JN5169, so the same limit
+ * applies.
  * A reset of the MAC may restore the default, so this is called again whenever
  * the router has joined a network.
  */
 PRIVATE void APP_vSetTxPower(void)
 {
 #if defined(BOARD_DGNWG05LM) || defined(BOARD_DGNWG02LM)
-    eAppApiPlmeSet(PHY_PIB_ATTR_TX_POWER, TX_POWER_DBM);
+    eAppApiPlmeSet(PHY_PIB_ATTR_TX_POWER, (uint32)i8TxPower);
 #endif
 }
 

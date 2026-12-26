@@ -35,12 +35,13 @@
 enum {
     E_SC_MSG_GET_NETWORK_STATE = 0x0009,
     E_SC_MSG_GET_VERSION = 0x000A,
+    E_SC_MSG_TX_POWER = 0x000B,
     E_SC_MSG_RESET = 0x0011,
     E_SC_MSG_ERASE_PERSISTENT_DATA = 0x0012
 };
 
 PRIVATE void APP_vProcessRxChar(uint8 u8Char);
-PRIVATE void APP_vProcessCommand(uint8 u8Command);
+PRIVATE void APP_vProcessCommand(uint8 u8Command, const uint8 *pu8Data);
 
 /**
  * @brief Process queued serial receive data
@@ -82,6 +83,7 @@ PRIVATE void APP_vProcessRxChar(uint8 u8Char)
 {
     static uint8 au8Header[SL_HEADER_SIZE];
     static uint8 u8FrameLength = SL_RX_IDLE;
+    static uint8 u8Data;
     static uint8 u8Checksum;
     static bool_t bEscaped = FALSE;
 
@@ -103,7 +105,7 @@ PRIVATE void APP_vProcessRxChar(uint8 u8Char)
             (au8Header[0] == 0U) &&
             (au8Header[2] == 0U) &&
             (au8Header[3] == (u8FrameLength - SL_FRAME_MIN_SIZE))) {
-            APP_vProcessCommand(au8Header[1]);
+            APP_vProcessCommand(au8Header[1], (au8Header[3] != 0U) ? &u8Data : NULL);
         }
 
         u8FrameLength = SL_RX_IDLE;
@@ -130,6 +132,10 @@ PRIVATE void APP_vProcessRxChar(uint8 u8Char)
     if (u8FrameLength < SL_HEADER_SIZE) {
         au8Header[u8FrameLength] = u8Char;
     }
+    else {
+        /* The checksum first, then the data byte, if there is one. */
+        u8Data = u8Char;
+    }
 
     /* A valid frame XOR is zero. */
     u8Checksum ^= u8Char;
@@ -138,8 +144,9 @@ PRIVATE void APP_vProcessRxChar(uint8 u8Char)
 
 /**
  * @brief Process a decoded jntool command.
+ * @param pu8Data Data byte or NULL
  */
-PRIVATE void APP_vProcessCommand(uint8 u8Command)
+PRIVATE void APP_vProcessCommand(uint8 u8Command, const uint8 *pu8Data)
 {
     DBG_vPrintf(TRACE_SERIAL, "Serial: RX command=%02x\n", u8Command);
 
@@ -150,6 +157,14 @@ PRIVATE void APP_vProcessCommand(uint8 u8Command)
 
     case E_SC_MSG_GET_VERSION:
         APP_vSendSerialMessage("Version: " VERSION_STRING);
+        break;
+
+    case E_SC_MSG_TX_POWER:
+        /* Set to the signed value in dBm, or only read without data. */
+        if (pu8Data != NULL) {
+            APP_vChangeTxPower((int8)*pu8Data);
+        }
+        APP_vSendSerialMessage(APP_pcGetTxPower());
         break;
 
     case E_SC_MSG_RESET:
