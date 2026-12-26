@@ -12,6 +12,7 @@
 #include "PDM_IDs.h"
 #include "app_device_temperature.h"
 #include "app_green_power.h"
+#include "app_heartbeat.h"
 #include "app_main.h"
 #include "app_pdm.h"
 #include "app_reporting.h"
@@ -115,6 +116,9 @@ PUBLIC void APP_vInitialiseRouter(void)
 
     /* Initialise the device temperature sensor. */
     APP_vDeviceTemperatureInit();
+
+    /* Start the regular sign of life to the coordinator. */
+    APP_vHeartbeatInit();
 
     /* Restore reporting configuration or load defaults. */
     if (!APP_bRestoreReports()) {
@@ -223,14 +227,25 @@ PUBLIC void APP_cbTimerNetworkRetry(void *pvParam)
 }
 
 /**
+ * @brief Tells whether the router belongs to a network.
+ */
+PUBLIC bool_t APP_bIsJoined(void)
+{
+    return eNodeState == E_NODE_JOINED;
+}
+
+/**
  * @brief Describes the network state as text for the serial command.
+ * @details "ack" is the number of heartbeats in a row the coordinator has not
+ * acknowledged, "--" until the first one is decided.
  */
 PUBLIC const char *APP_pcGetNetworkState(void)
 {
-    static char acJoined[] = "Network: joined 00, +00 dBm";
+    static char acJoined[] = "Network: joined 00, +00 dBm, ack --";
     static char acRejoining[] = "Network: rejoining, +00 dBm";
     static char acSearching[] = "Network: searching, +00 dBm";
     uint8 u8Channel;
+    uint8 u8Missed;
 
     switch (eNodeState) {
     case E_NODE_JOINED:
@@ -238,6 +253,15 @@ PUBLIC const char *APP_pcGetNetworkState(void)
         acJoined[16] = (char)('0' + ((u8Channel / 10U) % 10U));
         acJoined[17] = (char)('0' + (u8Channel % 10U));
         APP_vFormatTxPower(&acJoined[20]);
+        u8Missed = APP_u8GetMissedHeartbeats();
+        if (u8Missed == HEARTBEAT_NO_ANSWER_YET) {
+            acJoined[33] = '-';
+            acJoined[34] = '-';
+        }
+        else {
+            acJoined[33] = (char)('0' + ((u8Missed / 10U) % 10U));
+            acJoined[34] = (char)('0' + (u8Missed % 10U));
+        }
         return acJoined;
 
     case E_NODE_REJOIN_REQUIRED:
@@ -390,6 +414,14 @@ PRIVATE void APP_vSetNodeState(APP_teNodeState eNewState)
 PRIVATE void APP_vHandleAfEvents(BDB_tsZpsAfEvent *psZpsAfEvent)
 {
     ZPS_tsAfEvent *psAfEvent = &psZpsAfEvent->sStackEvent;
+
+    /* The coordinator (address 0) has acknowledged a report. */
+    if ((psAfEvent->eType == ZPS_EVENT_APS_DATA_ACK) &&
+        (psZpsAfEvent->u8EndPoint == LUMIROUTER_APPLICATION_ENDPOINT) &&
+        (psAfEvent->uEvent.sApsDataAckEvent.u16DstAddr == 0x0000U) &&
+        (psAfEvent->uEvent.sApsDataAckEvent.u8Status == ZPS_E_SUCCESS)) {
+        APP_vHeartbeatAnswered();
+    }
 
     if ((psZpsAfEvent->u8EndPoint == LUMIROUTER_APPLICATION_ENDPOINT) ||
         (psZpsAfEvent->u8EndPoint == LUMIROUTER_GREENPOWERPROXY_ENDPOINT) ||

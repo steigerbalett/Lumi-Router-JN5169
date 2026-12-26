@@ -63,6 +63,12 @@ Go to `LuCI -> System -> Zigbee Tools` and click the `Soft reset` button.
 jntool soft_reset
 ```
 
+## Connection to the coordinator
+
+The router reports its device temperature to the coordinator every 4 minutes, so that Zigbee2MQTT does not mark it as offline in quiet hours. When the coordinator has answered before and then stays silent for half an hour, the router restarts. It keeps its network and its children.
+
+On the serial line the command `0x0009` tells how many of these reports in a row have not been acknowledged, for example `Network: joined 15, +10 dBm, ack 00`.
+
 ## Building firmware
 
 Use GitHub Codespaces or VS Code Dev Containers for a preconfigured environment,

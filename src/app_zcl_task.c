@@ -12,6 +12,7 @@
 
 /* Application */
 #include "app_green_power.h"
+#include "app_heartbeat.h"
 #include "app_main.h"
 #include "app_reporting.h"
 #include "app_zcl_task.h"
@@ -191,6 +192,9 @@ PRIVATE void APP_ZCL_cbEndpointCallback(tsZCL_CallBackEvent *psEvent)
                     "ZCL Endpoint Callback: Default response command=%02x status=%02x\n",
                     psEvent->uMessage.sDefaultResponse.u8CommandId,
                     psEvent->uMessage.sDefaultResponse.u8StatusCode);
+        if (psEvent->uMessage.sDefaultResponse.u8CommandId == E_ZCL_REPORT_ATTRIBUTES) {
+            APP_vHeartbeatAnswered();
+        }
         break;
 
     case E_ZCL_CBET_ERROR:
