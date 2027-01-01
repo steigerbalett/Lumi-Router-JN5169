@@ -11,6 +11,7 @@
 /* Application */
 #include "PDM_IDs.h"
 #include "app_device_temperature.h"
+#include "app_frame_counter.h"
 #include "app_green_power.h"
 #include "app_heartbeat.h"
 #include "app_main.h"
@@ -107,6 +108,9 @@ PUBLIC void APP_vInitialiseRouter(void)
     if (eZpsStatus != ZPS_E_SUCCESS) {
         DBG_vPrintf(TRACE_APP, "ZPS: Initialisation failed status=%02x\n", eZpsStatus);
     }
+
+    /* Continue the frame counter from before the last factory reset. */
+    APP_vFrameCounterInit();
 
     /* Apply after stack initialisation, which resets the MAC and PHY. */
     APP_vSetTxPower();
@@ -634,6 +638,7 @@ PRIVATE void APP_vFactoryResetRecords(void)
     APP_vLoadDefaultReports();
     APP_vRestoreGreenPowerDefaults();
     ZPS_vSaveAllZpsRecords();
+    APP_vFrameCounterSave();
 }
 
 #if TRACE_APP

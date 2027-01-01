@@ -69,6 +69,12 @@ The router reports its device temperature to the coordinator every 4 minutes, so
 
 On the serial line the command `0x0009` tells how many of these reports in a row have not been acknowledged, for example `Network: joined 15, +10 dBm, ack 00`.
 
+## Frame counter
+
+Every Zigbee frame carries a counter, and other devices drop frames of a router whose counter starts again. The router therefore keeps its counter when it leaves a network or is paired again, as Zigbee 3.0 asks for. Only an erased EEPROM loses it, for example when a programmer erases the whole chip. The router then skips about a million values to be on the safe side.
+
+On the serial line the command `0x000C` tells the counter, for example `Counter: 0001062345`.
+
 ## Building firmware
 
 Use GitHub Codespaces or VS Code Dev Containers for a preconfigured environment,

@@ -7,6 +7,7 @@
 
 /* Application */
 #include "app_device_temperature.h"
+#include "app_frame_counter.h"
 #include "app_green_power.h"
 #include "app_heartbeat.h"
 #include "app_main.h"
@@ -63,6 +64,9 @@ PUBLIC void APP_vMainLoop(void)
         /* Drives the ZigBee PRO stack — processes MAC queues,
          * routes packets and generates BDB events */
         zps_taskZPS();
+
+        /* The stack may have started its frame counter again. */
+        APP_vFrameCounterGuard();
 
         /* Processes BDB event queue */
         bdb_taskBDB();

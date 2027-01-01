@@ -6,6 +6,7 @@
 #include <jendefs.h>
 
 /* Application */
+#include "app_frame_counter.h"
 #include "app_main.h"
 #include "app_pdm.h"
 #include "app_router_node.h"
@@ -36,6 +37,7 @@ enum {
     E_SC_MSG_GET_NETWORK_STATE = 0x0009,
     E_SC_MSG_GET_VERSION = 0x000A,
     E_SC_MSG_TX_POWER = 0x000B,
+    E_SC_MSG_GET_FRAME_COUNTER = 0x000C,
     E_SC_MSG_RESET = 0x0011,
     E_SC_MSG_ERASE_PERSISTENT_DATA = 0x0012
 };
@@ -167,6 +169,10 @@ PRIVATE void APP_vProcessCommand(uint8 u8Command, const uint8 *pu8Data)
         APP_vSendSerialMessage(APP_pcGetTxPower());
         break;
 
+    case E_SC_MSG_GET_FRAME_COUNTER:
+        APP_vSendSerialMessage(APP_pcGetFrameCounter());
+        break;
+
     case E_SC_MSG_RESET:
         APP_vSendSerialMessage("Reset...........");
         vAHI_SwReset();
@@ -176,6 +182,7 @@ PRIVATE void APP_vProcessCommand(uint8 u8Command, const uint8 *pu8Data)
         APP_vSendSerialMessage("Erase PDM.......");
         APP_vSendSerialMessage("Reset...........");
         APP_PDM_vDeleteAllRecords();
+        APP_vFrameCounterSave();
         vAHI_SwReset();
         break;
 
