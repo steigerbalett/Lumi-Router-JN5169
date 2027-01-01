@@ -14,6 +14,7 @@
 #include "app_frame_counter.h"
 #include "app_green_power.h"
 #include "app_heartbeat.h"
+#include "app_link_cost.h"
 #include "app_main.h"
 #include "app_pdm.h"
 #include "app_reporting.h"
@@ -102,6 +103,9 @@ PUBLIC void APP_vInitialiseRouter(void)
     /* Enable RFTX and RFRX control outputs for the FEM. */
     vAHI_HighPowerModuleEnable(TRUE, TRUE);
 #endif
+
+    /* Rate the radio links. Has to be set before the stack starts. */
+    APP_vLinkCostInit();
 
     /* Initialise the ZBPro stack. */
     ZPS_teStatus eZpsStatus = ZPS_eAplAfInit();

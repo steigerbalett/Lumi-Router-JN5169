@@ -16,7 +16,7 @@ SERIAL_COMMANDS ?= 1
 CFLAGS += -DSERIAL_COMMANDS=$(SERIAL_COMMANDS)
 
 # Application version
-VERSION_STRING ?= 26.10.0.7
+VERSION_STRING ?= 26.10.0.8
 CFLAGS         += -DVERSION_STRING=\"$(VERSION_STRING)\"
 
 # Application build date
@@ -127,6 +127,7 @@ APPSRC += app_serial_commands.c
 APPSRC += app_device_temperature.c
 APPSRC += app_frame_counter.c
 APPSRC += app_heartbeat.c
+APPSRC += app_link_cost.c
 APPSRC += app_uart.c
 APP_ZPSCFG = app.zpscfg
 

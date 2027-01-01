@@ -75,6 +75,10 @@ Every Zigbee frame carries a counter, and other devices drop frames of a router 
 
 On the serial line the command `0x000C` tells the counter, for example `Counter: 0001062345`.
 
+## Link cost
+
+Zigbee routers add up link costs, 1 for the best link up to 7 for the worst, to find the best way, and they tell their neighbours how well they receive them. The NXP stack gives the best rating to everything from about -81 dBm up, so a router at the edge of its range looks like a perfect relay. This firmware gives cost 1 only from about -67 dBm, 2 from -74 dBm and 3 from -84 dBm. Weaker links keep the rating of the stack, so no link is lost.
+
 ## Building firmware
 
 Use GitHub Codespaces or VS Code Dev Containers for a preconfigured environment,
